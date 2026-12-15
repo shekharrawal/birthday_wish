@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import RoseBloom from './RoseBloom'
 
 const rand = (a, b) => a + Math.random() * (b - a)
 const clamp = (v) => Math.min(1, Math.max(0, v))
@@ -152,10 +153,15 @@ function drawBranch(g, { segments, flowers, buds }, t) {
   }
 }
 
-export default function Home({ name }) {
+// start: begin the scene (set it to true once the heart loader has finished)
+// autoBloom: the heart blooms into the rose by itself, no second tap
+export default function Home({ name, start = true, autoBloom = true }) {
   const canvasRef = useRef(null)
+  // the greeting appears once the rose has fully opened
+  const [bloomed, setBloomed] = useState(false)
 
   useEffect(() => {
+    if (!start) return
     const canvas = canvasRef.current
     const g = canvas.getContext('2d')
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -178,6 +184,30 @@ export default function Home({ name }) {
         c.fillRect(0, 0, 64, 64)
       })
     const flake = glow('rgba(255,255,255,0.95)')
+    // a tiny six-armed snowflake
+    const crystal = make(48, 48, (c) => {
+      c.translate(24, 24)
+      c.strokeStyle = '#fff'
+      c.lineCap = 'round'
+      c.shadowColor = 'rgba(255,215,235,0.9)'
+      c.shadowBlur = 3
+      for (let i = 0; i < 6; i++) {
+        c.rotate(Math.PI / 3)
+        c.lineWidth = 2
+        c.beginPath()
+        c.moveTo(0, 0)
+        c.lineTo(0, -20)
+        c.stroke()
+        c.lineWidth = 1.5
+        for (const [y, len] of [[-13, 7], [-7, 5]]) {
+          c.beginPath()
+          c.moveTo(-len, y - len)
+          c.lineTo(0, y)
+          c.lineTo(len, y - len)
+          c.stroke()
+        }
+      }
+    })
     const light = glow('rgba(255,196,170,0.5)')
 
     let w, h, s, clusters, blooms, items, lights, frame
@@ -190,9 +220,9 @@ export default function Home({ name }) {
       return {
         kind,
         x: from ? from.x : rand(-60, w),
-        y: from ? from.y : still ? rand(0, h) : -rand(20, first && kind === 'snow' ? h : 80),
+        y: from ? from.y : still ? rand(0, h) : -rand(20, first && (kind === 'snow' || kind === 'flake') ? h : 80),
         delay: !first ? t : kind === 'petal' ? rand(6, 13) : kind === 'blur' ? rand(3, 8) : 2.5,
-        r: kind === 'petal' ? rand(7, 18) : kind === 'blur' ? rand(4, 9) : rand(1.5, 5),
+        r: kind === 'petal' ? rand(4, 10) : kind === 'blur' ? rand(3, 6) : kind === 'flake' ? rand(2.5, 5) : rand(1.5, 5),
         fall: kind === 'petal' ? rand(34, 68) : rand(18, 46),
         image: Math.floor(rand(0, 4)),
         swing: rand(0, 6.28),
@@ -233,7 +263,7 @@ export default function Home({ name }) {
       })
       const amount = Math.min(1.3, Math.max(0.4, (w * h) / 1300000))
       const many = (kind, n) => Array.from({ length: Math.round(n * amount) }, () => spawn(kind, true))
-      items = [...many('blur', 55), ...many('petal', 42), ...many('snow', 160)]
+      items = [...many('blur', 55), ...many('petal', 42), ...many('snow', 160), ...many('flake', 90)]
       lights = Array.from({ length: 24 }, () => ({ x: rand(0, w), y: rand(h * 0.3, h), r: rand(6, 26), phase: rand(0, 6.28) }))
     }
 
@@ -289,6 +319,10 @@ export default function Home({ name }) {
         if (o.kind === 'snow') {
           g.globalAlpha = 0.75 * appear
           g.drawImage(flake, -o.r, -o.r, o.r * 2, o.r * 2)
+        } else if (o.kind === 'flake') {
+          g.globalAlpha = 0.9 * appear
+          g.rotate(o.swing + t * o.turn * 0.5)
+          g.drawImage(crystal, -o.r, -o.r, o.r * 2, o.r * 2)
         } else {
           g.globalAlpha = (o.kind === 'blur' ? 0.45 : 0.95) * appear
           g.rotate(o.swing + t * o.turn)
@@ -308,7 +342,7 @@ export default function Home({ name }) {
       cancelAnimationFrame(frame)
       window.removeEventListener('resize', resize)
     }
-  }, [])
+  }, [start])
 
   return (
     <main className="home fixed inset-0 overflow-hidden text-center text-rose-100">
@@ -316,22 +350,28 @@ export default function Home({ name }) {
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;800&display=swap" />
       <style>{`
         .home { font-family: 'Shippori Mincho', serif;
-          background: radial-gradient(circle at 78% 30%, rgba(255,240,230,0.5) 0 26px, rgba(255,200,215,0.2) 60px, transparent 190px),
-            radial-gradient(ellipse 50% 40% at 50% 6%, rgba(255,190,170,0.28), transparent),
-            linear-gradient(#4a2945, #6b3f60 45%, #33233f) }
+          background: radial-gradient(circle at 78% 30%, rgba(255,240,230,0.5) 0 26px, rgba(255,200,215,0.25) 60px, transparent 190px),
+            radial-gradient(ellipse 60% 45% at 50% 8%, rgba(255,170,200,0.4), transparent),
+            linear-gradient(#7d3468, #b3578a 45%, #55294f) }
         .rise { opacity: 0; animation: rise 1.6s ease-out forwards; text-shadow: 0 0 18px #ff7fae, 0 2px 8px #1d0d20 }
         @keyframes rise { from { opacity: 0; transform: translateY(16px) } to { opacity: 1; transform: none } }
         @media (prefers-reduced-motion: reduce) { .rise { animation: none; opacity: 1 } }
       `}</style>
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-      <div className="pointer-events-none relative flex h-full flex-col items-center justify-center px-6 pt-10">
-        <p className="rise text-lg" style={{ animationDelay: '4.2s' }}>This is for you</p>
-        <h1 className="rise mt-3 text-5xl font-extrabold leading-tight text-cyan-100 sm:text-7xl" style={{ animationDelay: '5.2s' }}>
-          TUUUUUUUUU<br />{name}
-        </h1>
-        <p className="rise mt-5 max-w-sm text-lg" style={{ animationDelay: '6.4s' }}>
-          This is very very speical guuu only for Youuuuuuu😍
-        </p>
+      {/* tap the heart, watch the rose bloom */}
+      {start && <RoseBloom autoStart={autoBloom} onBloom={() => setBloomed(true)} onReset={() => setBloomed(false)} />}
+      <div className="pointer-events-none relative flex h-full flex-col items-center justify-end px-6 pb-20 sm:pb-24">
+        {bloomed && (
+          <>
+            <p className="rise text-lg" style={{ animationDelay: '0.2s' }}>This is for you</p>
+            <h1 className="rise mt-3 text-4xl font-extrabold leading-tight text-cyan-100 sm:text-6xl" style={{ animationDelay: '1.2s' }}>
+              TUUUUUUUUU<br />{name}
+            </h1>
+            <p className="rise mt-4 max-w-sm text-lg" style={{ animationDelay: '2.4s' }}>
+              This is very very speical guuu only for Youuuuuuu😍
+            </p>
+          </>
+        )}
       </div>
     </main>
   )
